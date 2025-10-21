@@ -1,0 +1,48 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: kubernetes-controller-service
+  namespace: default
+  labels:
+    app: kubernetes-controller
+spec:
+  type: ClusterIP
+  ports:
+  - port: 80
+    targetPort: 5000
+    protocol: TCP
+    name: http
+  selector:
+    app: kubernetes-controller
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-dev
+    nginx.ingress.kubernetes.io/proxy-body-size: 200m
+  labels:
+    app.kubernetes.io/instance: kubernetes-controller
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: microservice-chart
+    argocd.argoproj.io/instance: kubernetes-controller
+    helm.sh/chart: microservice-chart-0.2.0
+  name: kubernetes-controller-internal
+  namespace: default
+spec:
+  ingressClassName: nginx
+  rules:
+  - host: kubernetes-controller.dev01-us-west-2.infrrd.cloud
+    http:
+      paths:
+      - backend:
+          service:
+            name: kubernetes-controller-service
+            port:
+              name: http
+        path: /
+        pathType: Prefix
+  tls:
+  - hosts:
+    - kubernetes-controller.dev01-us-west-2.infrrd.cloud
+    secretName: kubernetes-controller-internal-tls

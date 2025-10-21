@@ -1,0 +1,110 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kubernetes-controller
+  namespace: default
+  labels:
+    app: kubernetes-controller
+    version: v1
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: kubernetes-controller
+  template:
+    metadata:
+      labels:
+        app: kubernetes-controller
+        version: v1
+    spec:
+      serviceAccountName: kubernetes-controller-sa
+      containers:
+      - name: kubernetes-controller
+        image: 592754518446.dkr.ecr.us-west-2.amazonaws.com/shipper-python:kubernetes-v2
+        ports:
+        - containerPort: 5000
+          name: http
+        env:
+        - name: APISERVER
+          value: "https://kubernetes.default.svc.cluster.local"
+        - name: TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: kubernetes-controller-token
+              key: token
+        - name: API_KEY
+          value: "dev"
+        resources:
+          requests:
+            memory: "128Mi"
+            cpu: "100m"
+          limits:
+            memory: "256Mi"
+            cpu: "200m"
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 5000
+          initialDelaySeconds: 30
+          periodSeconds: 30
+          timeoutSeconds: 10
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 5000
+          initialDelaySeconds: 5
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 1000
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+      restartPolicy: Always
+      securityContext:
+        fsGroup: 1000
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: kubernetes-controller-sa
+  namespace: default
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kubernetes-controller-role
+rules:
+- apiGroups: ["apps"]
+  resources: ["deployments"]
+  verbs: ["get", "list", "patch", "update"]
+- apiGroups: [""]
+  resources: ["pods"]
+  verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: kubernetes-controller-binding
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: kubernetes-controller-role
+subjects:
+- kind: ServiceAccount
+  name: kubernetes-controller-sa
+  namespace: default
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: kubernetes-controller-token
+  namespace: default
+  annotations:
+    kubernetes.io/service-account.name: kubernetes-controller-sa
+type: kubernetes.io/service-account-token
